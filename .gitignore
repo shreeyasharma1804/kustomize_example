@@ -1,0 +1,14 @@
+**/.DS_Store
+*.bak
+*.tmp
+*.swp
+*.swo
+
+# Local rendered output (don't commit)
+out/
+rendered/
+dist/
+
+# Editor / tooling
+.vscode/
+.idea/

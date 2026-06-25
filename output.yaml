@@ -1,0 +1,229 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  labels:
+    app.kubernetes.io/instance: webapp-dev
+    environment: dev
+  name: webapp-dev
+---
+apiVersion: v1
+data:
+  LOG_LEVEL: debug
+  PODINFO_UI_COLOR: '#7c3434'
+kind: ConfigMap
+metadata:
+  annotations:
+    app.kubernetes.io/managed-by: kustomize
+  labels:
+    app.kubernetes.io/instance: webapp-dev
+    app.kubernetes.io/name: webapp
+    app.kubernetes.io/part-of: kustomize-demo
+    environment: dev
+  name: dev-webapp-config-ftmk8f868c
+  namespace: webapp-dev
+---
+apiVersion: v1
+kind: Service
+metadata:
+  annotations:
+    app.kubernetes.io/managed-by: kustomize
+  labels:
+    app.kubernetes.io/component: server
+    app.kubernetes.io/instance: webapp-dev
+    app.kubernetes.io/name: webapp
+    app.kubernetes.io/part-of: kustomize-demo
+    environment: dev
+  name: dev-webapp
+  namespace: webapp-dev
+spec:
+  ports:
+  - name: http
+    port: 80
+    protocol: TCP
+    targetPort: http
+  selector:
+    app.kubernetes.io/component: server
+    app.kubernetes.io/name: webapp
+    app.kubernetes.io/part-of: kustomize-demo
+  type: ClusterIP
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  annotations:
+    app.kubernetes.io/managed-by: kustomize
+  labels:
+    app.kubernetes.io/component: server
+    app.kubernetes.io/instance: webapp-dev
+    app.kubernetes.io/name: webapp
+    app.kubernetes.io/part-of: kustomize-demo
+    environment: dev
+  name: dev-webapp
+  namespace: webapp-dev
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/component: server
+      app.kubernetes.io/name: webapp
+      app.kubernetes.io/part-of: kustomize-demo
+  strategy:
+    rollingUpdate:
+      maxSurge: 25%
+      maxUnavailable: 0
+    type: RollingUpdate
+  template:
+    metadata:
+      annotations:
+        app.kubernetes.io/managed-by: kustomize
+      labels:
+        app.kubernetes.io/component: server
+        app.kubernetes.io/instance: webapp-dev
+        app.kubernetes.io/name: webapp
+        app.kubernetes.io/part-of: kustomize-demo
+        environment: dev
+    spec:
+      automountServiceAccountToken: false
+      containers:
+      - envFrom:
+        - configMapRef:
+            name: dev-webapp-config-ftmk8f868c
+        image: ghcr.io/stefanprodan/podinfo:6.7.1
+        imagePullPolicy: IfNotPresent
+        livenessProbe:
+          failureThreshold: 3
+          httpGet:
+            path: /healthz
+            port: http
+          initialDelaySeconds: 15
+          periodSeconds: 20
+          timeoutSeconds: 3
+        name: webapp
+        ports:
+        - containerPort: 9898
+          name: http
+          protocol: TCP
+        readinessProbe:
+          failureThreshold: 3
+          httpGet:
+            path: /readyz
+            port: http
+          initialDelaySeconds: 5
+          periodSeconds: 10
+          timeoutSeconds: 3
+        resources:
+          limits:
+            cpu: 250m
+            memory: 128Mi
+          requests:
+            cpu: 25m
+            memory: 32Mi
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+            - ALL
+          readOnlyRootFilesystem: true
+        volumeMounts:
+        - mountPath: /tmp
+          name: tmp
+        - mountPath: /data
+          name: data
+      securityContext:
+        fsGroup: 1000
+        runAsGroup: 1000
+        runAsNonRoot: true
+        runAsUser: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      topologySpreadConstraints:
+      - labelSelector:
+          matchLabels:
+            app.kubernetes.io/component: server
+            app.kubernetes.io/name: webapp
+            app.kubernetes.io/part-of: kustomize-demo
+        maxSkew: 1
+        topologyKey: kubernetes.io/hostname
+        whenUnsatisfiable: ScheduleAnyway
+      volumes:
+      - emptyDir: {}
+        name: tmp
+      - emptyDir: {}
+        name: data
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  annotations:
+    app.kubernetes.io/managed-by: kustomize
+  labels:
+    app.kubernetes.io/instance: webapp-dev
+    app.kubernetes.io/name: webapp
+    app.kubernetes.io/part-of: kustomize-demo
+    environment: dev
+  name: dev-webapp
+  namespace: webapp-dev
+spec:
+  behavior:
+    scaleDown:
+      policies:
+      - periodSeconds: 60
+        type: Percent
+        value: 50
+      stabilizationWindowSeconds: 300
+    scaleUp:
+      policies:
+      - periodSeconds: 30
+        type: Percent
+        value: 100
+      - periodSeconds: 30
+        type: Pods
+        value: 4
+      selectPolicy: Max
+      stabilizationWindowSeconds: 0
+  maxReplicas: 10
+  metrics:
+  - resource:
+      name: cpu
+      target:
+        averageUtilization: 75
+        type: Utilization
+    type: Resource
+  - resource:
+      name: memory
+      target:
+        averageUtilization: 80
+        type: Utilization
+    type: Resource
+  minReplicas: 2
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: dev-webapp
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  annotations:
+    app.kubernetes.io/managed-by: kustomize
+    nginx.ingress.kubernetes.io/ssl-redirect: "true"
+  labels:
+    app.kubernetes.io/instance: webapp-dev
+    app.kubernetes.io/name: webapp
+    app.kubernetes.io/part-of: kustomize-demo
+    environment: dev
+  name: dev-webapp
+  namespace: webapp-dev
+spec:
+  ingressClassName: nginx
+  rules:
+  - host: webapp.example.com
+    http:
+      paths:
+      - backend:
+          service:
+            name: dev-webapp
+            port:
+              name: http
+        path: /
+        pathType: Prefix

@@ -1,0 +1,52 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+# All namespaced resources from the base land in this namespace. The
+# Namespace resource itself (cluster-scoped) is exempt automatically.
+namespace: webapp-dev # Add this namespace to all the manifests
+namePrefix: dev-
+
+resources:
+  - namespace.yaml
+  - ../../base
+
+# Opt-in features. Components are applied in order after the base.
+# components:
+#   - ../../components/monitoring
+
+# includeTemplates=true puts these on pod metadata for log/metric queries.
+# includeSelectors stays false so we don't mutate the Deployment's
+# matchLabels — that field is immutable after creation.
+labels:
+  - pairs:
+      app.kubernetes.io/instance: webapp-dev
+      environment: dev
+    includeTemplates: true
+    includeSelectors: false
+
+# `behavior: merge` extends the base ConfigMap rather than replacing it,
+# and the rendered ConfigMap gets a fresh hash so pods restart on change.
+configMapGenerator:
+  - name: webapp-config
+    behavior: merge
+    literals:
+      - LOG_LEVEL=debug
+      - PODINFO_UI_COLOR=#7c3434
+
+# Image override demonstration — point dev at a different tag without
+# editing deployment.yaml. Real teams usually drive this from CI.
+images:
+  - name: ghcr.io/stefanprodan/podinfo
+    newTag: 6.7.1
+
+replicas:
+  - name: webapp
+    count: 1
+
+# Modern unified `patches:` field. Use a target selector so the patch
+# matches the rendered name even after `namePrefix:` is applied.
+patches:
+  - path: deployment-resources-patch.yaml
+    target:
+      kind: Deployment
+      name: webapp

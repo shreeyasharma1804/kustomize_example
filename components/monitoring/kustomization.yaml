@@ -1,0 +1,14 @@
+# Components are reusable, opt-in feature bundles. Overlays mix them in via
+# `components: [...]`. Unlike a base, a component is applied AFTER the
+# resources it sees, so its patches operate on the current accumulated state.
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+
+resources:
+  - service-monitor.yaml
+
+patches:
+  - path: deployment-annotations-patch.yaml
+    target:
+      kind: Deployment
+      name: webapp

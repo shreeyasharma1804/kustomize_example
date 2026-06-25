@@ -1,0 +1,39 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+resources:
+  - deployment.yaml
+  - service.yaml
+  - hpa.yaml
+  - ingress.yaml
+
+# Modern replacement for the deprecated `commonLabels:` field.
+# includeSelectors=true also injects these into Deployment selectors and
+# Service selectors, so the matchLabels stay consistent across resources.
+labels:
+  - pairs:
+      app.kubernetes.io/name: webapp
+      app.kubernetes.io/part-of: kustomize-demo
+    includeSelectors: true
+
+commonAnnotations:
+  app.kubernetes.io/managed-by: kustomize
+
+# Hash suffix is enabled by default — any literal change produces a new
+# ConfigMap name, which forces a rolling restart of pods that reference it.
+configMapGenerator:
+  - name: webapp-config
+    literals:
+      - LOG_LEVEL=info
+      - PODINFO_UI_COLOR=#34577c
+
+# Symbolic image name in deployment.yaml is rewritten here. Overlays may
+# override either field without editing the Deployment manifest.
+images:
+  - name: webapp
+    newName: ghcr.io/stefanprodan/podinfo
+    newTag: 6.7.1
+
+replicas:
+  - name: webapp
+    count: 2
